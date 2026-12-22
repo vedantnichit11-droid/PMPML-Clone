@@ -6,3 +6,7 @@ data/gtfs/
 data/logs/
 pmpml-gtfs-main/
 *.zip
+data/app.db*
+data/last_routes.*
+.pytest_cache/
+.venv/
