@@ -1,5 +1,6 @@
 ﻿"""PMPML live bus app: web API + static files.   Run:  uvicorn backend:app --port 8000"""
 import asyncio
+import csv
 import gzip
 import json
 import time
@@ -16,6 +17,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
 from crowd import Crowd
+from habits import Habits
 from live import MAX_AGE_S, Live
 from network import Network
 from planner import Planner
@@ -29,6 +31,7 @@ NET: Optional[Network] = None
 LIVE: Optional[Live] = None
 PLANNER: Optional[Planner] = None
 CROWD: Optional[Crowd] = None
+HABITS: Optional[Habits] = None
 MAP = {"plain": b"", "gzip": b""}      # the map download, built once per poll and shared by everyone
 HEALTH = {"polls": 0, "last_ok": None, "last_error": None, "last_records": 0}
 
@@ -39,13 +42,18 @@ def build_map():
 
 
 async def tidy_loop():
-    """Once a minute: save what must survive a restart, and guess routes for unnumbered buses."""
+    """Once a minute: save what must survive a restart, note which bus runs which route, and
+    guess routes for unnumbered buses."""
     while True:
         await asyncio.sleep(60 if HEALTH["polls"] > 60 else 20)
         try:
             LIVE.save(MEMORY)
-            for s in list(LIVE.state.values()):
-                LIVE.guess_routes(s)
+            now, buses = time.time(), list(LIVE.state.items())
+            HABITS.note([(b, NET.routes[s["proj"]["key"]]["route"]) for b, s in buses   # only what the feed itself said
+                         if s["proj"] and s["proj"]["source"] != "remembered" and now - s["hist"][-1]["ts"] <= 120])
+            clues = LIVE.clues()
+            for b, s in buses:
+                LIVE.guess_routes(b, s, clues)
                 await asyncio.sleep(0)      # let web requests in between buses
         except Exception as e:
             print("tidy_loop:", repr(e))
@@ -71,10 +79,13 @@ async def poll_loop():
 
 @asynccontextmanager
 async def lifespan(app):
-    global NET, LIVE, PLANNER, CROWD
+    global NET, LIVE, PLANNER, CROWD, HABITS
     print("Loading routes and stops...")
     NET = Network.load(ROOT / "data" / "gtfs", ROOT / "stop_overrides.csv")
-    LIVE = Live(NET)
+    HABITS = Habits(ROOT / "data" / "habits.db")
+    with open(ROOT / "depots.csv", encoding="utf-8-sig", newline="") as f:
+        depots = [(d["name"], float(d["lat"]), float(d["lon"])) for d in csv.DictReader(f)]
+    LIVE = Live(NET, HABITS, depots)
     LIVE.restore(MEMORY)
     build_map()
     PLANNER = Planner(NET, LIVE)
@@ -143,13 +154,13 @@ def bus(bus_id: str):
     """One bus, with predicted times at its remaining stops."""
     now, s = time.time(), get_bus(bus_id)
     v, coming = bus_view(bus_id, s, now), []
-    if s["proj"]:
+    if s["proj"] and not v["parked"]:
         r = NET.routes[s["proj"]["key"]]
         for i, st in enumerate(r["stops"]):
             e = LIVE.eta(s, i, now)
             if e is not None:
                 coming.append({**st, "eta_s": round(e)})
-    names = sorted({NET.routes[r]["route"] for r in v["maybe"]})
+    names = list(dict.fromkeys(NET.routes[r]["route"] for r in v["maybe"]))      # best guess first
     return {**v, "upcoming": coming, "maybe_routes": names}
 
 
@@ -269,7 +280,13 @@ def health():
     for s in st:
         k = s["proj"]["source"] if s["proj"] else "no_route"
         src[k] = src.get(k, 0) + 1
-    return {**HEALTH, "last_ok_age_s": None if not HEALTH["last_ok"] else round(now - HEALTH["last_ok"], 1),
+    fresh = [s for s in st if s["hist"] and now - s["hist"][-1]["ts"] <= MAX_AGE_S]
+    blank = [s for s in fresh if not s["proj"] and LIVE.blank(s) and not LIVE.parked(s)]
+    return {"parked": sum(bool(LIVE.parked(s)) for s in fresh), "no_route_not_parked": len(blank),
+            "of_those_likely": sum(bool(s["likely"]) for s in blank),
+            "of_those_guessed": sum(bool(s["guess"]) for s in blank),
+            "of_those_possible": sum(bool(s["maybe"]) for s in blank),
+            **HEALTH, "last_ok_age_s": None if not HEALTH["last_ok"] else round(now - HEALTH["last_ok"], 1),
             "buses_tracked": len(st), "route_source": src,
             "median_off_route_m": round(float(np.median(offs)), 1) if len(offs) else None,
             "proj_errors": LIVE.proj_errors, "last_proj_error": LIVE.last_proj_error}

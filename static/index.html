@@ -10,8 +10,8 @@
   <link rel="icon" href="icon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="icon-192.png">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="preconnect" href="https://tiles.openfreemap.org" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Mukta:wght@400;500;700;800&display=swap" crossorigin>
-  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin>
   <link rel="stylesheet" href="https://unpkg.com/maplibre-gl@5.24.2/dist/maplibre-gl.css" crossorigin>
   <link rel="stylesheet" href="style.css">
 </head>
@@ -22,19 +22,19 @@
   <button id="theme" class="fab" type="button" aria-label="Dark mode" aria-pressed="false"><svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M20 14.5A8.5 8.5 0 0 1 9.5 4 8.5 8.5 0 1 0 20 14.5z"/></svg></button>
 
   <main id="panel">
+    <div id="handle">
     <button id="grip" type="button" aria-label="Expand or shrink this panel"></button>
     <header class="brand"><img src="icon.svg" alt="" width="30" height="30"><b>Pune Live Bus</b><span id="live" class="live-count"></span></header>
     <nav class="tabs" aria-label="Sections">
       <button type="button" data-tab="home" aria-current="page">Buses</button>
       <button type="button" data-tab="plan">Plan a trip</button>
     </nav>
+    </div>
     <div id="view"></div>
     <footer id="status" role="status">Connecting…</footer>
   </main>
 
-  <script defer crossorigin src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
   <script defer crossorigin src="https://unpkg.com/maplibre-gl@5.24.2/dist/maplibre-gl.js"></script>
-  <script defer crossorigin src="https://unpkg.com/@maplibre/maplibre-gl-leaflet@0.1.4/leaflet-maplibre-gl.js"></script>
   <script defer src="app.js"></script>
 </body>
 </html>

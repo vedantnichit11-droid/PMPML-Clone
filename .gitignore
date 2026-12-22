@@ -8,5 +8,7 @@ pmpml-gtfs-main/
 *.zip
 data/app.db*
 data/last_routes.*
+data/last_still.*
+data/habits.db*
 .pytest_cache/
 .venv/
