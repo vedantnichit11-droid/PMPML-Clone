@@ -230,6 +230,20 @@ class Network:
                 out.append(rid)
         return out
 
+    def fits(self, rid, points, max_off=100, share=0.9, min_move=700):
+        """Has a bus been driving along this one route? Looser than candidates(), because it is only
+        used for routes the bus is known to have run before."""
+        pr = [self.routes[rid]["geom"].project(*p) for p in points]
+        steps = [b[0] - a[0] for a, b in zip(pr, pr[1:])]
+        return (sum(o <= max_off for _, o in pr) >= share * len(pr) and pr[-1][1] <= max_off
+                and sum(steps) >= min_move and min(steps) > -150)
+
+    def loose_candidates(self, points):
+        """For a bus that candidates() can't place, for example because of a diversion."""
+        a, b = ({rid for sid, _ in self.nearby(p[0], p[1], 700) for rid, _ in self.at_stop[sid]}
+                for p in (points[0], points[-1]))
+        return [rid for rid in a & b if self.fits(rid, points)]
+
     # ---------------- search ----------------
     def _build_places(self):
         """Stops with the same name close together (two sides of a road) become one place."""

@@ -1,11 +1,13 @@
 """Run from the project root:  python -m pytest"""
 import sys
+import time
 from pathlib import Path
 
 import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from crowd import Crowd, FRESH_S
+from habits import Habits
 from live import Live
 from network import Network, parse_route, tidy
 from planner import Planner
@@ -103,10 +105,10 @@ def test_remembered_route_survives_a_restart(live, tmp_path, monkeypatch):
 
 def test_unnumbered_bus_is_matched_to_the_road_and_direction_it_drives(live):
     drive(live, [0.2, 0.6, 1.0, 1.4, 1.8], route_id="", route="", step=60)
-    live.guess_routes(live.state["X"])
+    live.guess_routes("X", live.state["X"])
     assert live.state["X"]["maybe"] == ["10"]
     drive(live, [1.0] * 6, bus="Parked", route_id="", route="")
-    live.guess_routes(live.state["Parked"])
+    live.guess_routes("Parked", live.state["Parked"])
     assert live.state["Parked"]["maybe"] == []
 
 
@@ -141,7 +143,7 @@ def test_correction_survives_a_quick_restart(live, tmp_path, monkeypatch):
 
 def test_map_rows_are_small_and_skip_silent_buses(live):
     now = drive(live, [1.0, 1.1])
-    assert live.map_rows(now) == [["X", 18.5, round(at(1.1)[1], 5), 0, "1", "10", 90, []]]
+    assert live.map_rows(now) == [["X", 18.5, round(at(1.1)[1], 5), 0, "1", "10", 90, [], ""]]
     assert live.map_rows(now + 1000) == []
 
 
@@ -203,3 +205,78 @@ def test_crowd_reports_expire_and_are_rate_limited():
     assert c.report("X", "10", "seats", "phone-one", NOW + 60)      # same rider changes their mind
     assert c.level("X", NOW + 61) == {"level": "seats", "reports": 1, "age_s": 1}
     assert c.level("X", NOW + 60 + FRESH_S + 1) is None
+
+
+# ---------------- buses the feed leaves blank ----------------
+def blank_bus(live, kms, **k):
+    return drive(live, kms, route_id="", route="", **k)
+
+
+def test_blank_bus_is_named_only_if_road_and_past_agree():
+    habits = Habits(":memory:")
+    live = Live(make_net(), habits)
+    blank_bus(live, [0.2 + k / 10 for k in range(20)])
+    s = live.state["X"]
+    live.guess_routes("X", s)
+    assert s["likely"] is None and s["maybe"] == ["10"]         # the road alone is only a "maybe"
+    habits.note([("X", "2")])
+    live.guess_routes("X", s)
+    assert s["likely"] is None                                  # it ran another route before
+    habits.note([("X", "1")])
+    live.guess_routes("X", s)
+    assert s["likely"] == "1" and s["maybe"] == ["10"]
+    row = live.map_rows(s["hist"][-1]["ts"])[0]
+    assert row[4] is None and row[8] == "~1" and not live.by_route()     # shown as a guess, never in arrivals
+
+
+def test_turning_round_does_not_spoil_the_guess():
+    live = Live(make_net())
+    blank_bus(live, [k / 10 for k in range(28)] + [2.7 - k / 10 for k in range(1, 20)])
+    live.guess_routes("X", live.state["X"])
+    assert live.state["X"]["maybe"] == ["11"]
+
+
+def test_parked_at_a_depot():
+    live = Live(make_net(), depots=[("Katraj", *at(3))])
+    now = blank_bus(live, [3.0] * 25)                           # 12 minutes
+    assert live.parked(live.state["X"]) == {"place": "Katraj", "minutes": 12}
+    assert live.map_rows(now)[0][8] == "P"
+    drive(live, [3.0] * 25, bus="Y")                            # has a route: waiting, not parked
+    assert live.parked(live.state["Y"]) is None
+    blank_bus(live, [1.0] * 25, bus="Z")                        # not at a depot: could be traffic or a break
+    assert live.parked(live.state["Z"]) is None
+    blank_bus(live, [3.0] * 25 + [2.5, 2.0], bus="W")           # drove off again
+    assert live.parked(live.state["W"]) is None
+
+
+def test_parked_time_survives_a_restart(tmp_path):
+    a = Live(make_net(), depots=[("Katraj", *at(3))])
+    now = blank_bus(a, [3.0] * 25, start=time.time() - 720)
+    a.save(tmp_path / "r.json")
+    b = Live(make_net(), depots=[("Katraj", *at(3))])
+    b.restore(tmp_path / "r.json")
+    blank_bus(b, [3.0], start=now + 30)
+    assert b.parked(b.state["X"])["place"] == "Katraj"
+
+
+def test_habits_are_kept_and_expire(tmp_path):
+    h = Habits(tmp_path / "h.db")
+    h.note([("X", "35")])
+    h.db.close()
+    again = Habits(tmp_path / "h.db")
+    assert again.routes("X") == {"35"} and again.routes("X", time.time() + 40 * 86400) == set()
+
+
+def test_similar_buses_help_to_pick_between_routes():
+    net = make_net()
+    net.routes["30"] = {**net.routes["10"], "route": "3"}       # route 3 shares all of route 1's road
+    for i, sid in enumerate("ABCD"):
+        net.at_stop[sid].append(("30", i))
+    habits = Habits(":memory:")
+    habits.note([(f"MH12RN90{n}", "3") for n in range(10, 20)] + [("MH14XX0001", "1")])
+    live = Live(net, habits)
+    blank_bus(live, [0.2 + k / 10 for k in range(20)], bus="MH12RN9021")
+    s = live.state["MH12RN9021"]
+    live.guess_routes("MH12RN9021", s)
+    assert s["maybe"] == ["30", "10"] and s["guess"] == "3" and s["likely"] is None
+    assert live.map_rows(s["hist"][-1]["ts"])[0][8] == "?3" and not live.by_route()

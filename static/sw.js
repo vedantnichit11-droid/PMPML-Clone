@@ -1,5 +1,5 @@
 // Keeps a copy of the app itself (not bus data) so it opens fast, even on a bad connection.
-const CACHE = "app-v1";
+const CACHE = "app-v14";
 const APP = ["./", "style.css", "app.js", "icon.svg", "icon-192.png", "manifest.json"];
 const LIBRARIES = ["unpkg.com", "fonts.googleapis.com", "fonts.gstatic.com"];
 
