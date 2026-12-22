@@ -2,31 +2,39 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>PMPML live buses</title>
-  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Pune Live Bus</title>
+  <meta name="description" content="Live PMPML buses, arrival times and journey planning for Pune.">
+  <meta name="theme-color" content="#0b6e57">
+  <link rel="manifest" href="manifest.json">
+  <link rel="icon" href="icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="icon-192.png">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Mukta:wght@400;500;700;800&display=swap" crossorigin>
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin>
+  <link rel="stylesheet" href="https://unpkg.com/maplibre-gl@5.24.2/dist/maplibre-gl.css" crossorigin>
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
-  <div id="map"></div>
+  <div id="map" aria-label="Map of live buses"></div>
+  <button id="locate" class="fab" type="button" aria-label="Show my location"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="6.5"/><circle cx="12" cy="12" r="2" fill="currentColor"/><path d="M12 2v3.5M12 18.5V22M2 12h3.5M18.5 12H22"/></svg></button>
 
-  <section id="panel" aria-label="Bus map controls">
-    <h1>PMPML live buses</h1>
-    <div class="counts" aria-live="polite">
-      <span><i class="dot live"></i><span id="n-live">0</span> live</span>
-      <span><i class="dot delayed"></i><span id="n-delayed">0</span> delayed</span>
-      <span><i class="dot stale"></i><span id="n-stale">0</span> stale</span>
-    </div>
-    <label class="field">Route number
-      <input id="route" type="text" placeholder="e.g. 100" autocomplete="off">
-    </label>
-    <label class="check">
-      <input id="showStale" type="checkbox"> Include stale buses (up to 15 min old)
-    </label>
-    <div id="status">Connecting…</div>
-  </section>
+  <button id="theme" class="fab" type="button" aria-label="Dark mode" aria-pressed="false"><svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M20 14.5A8.5 8.5 0 0 1 9.5 4 8.5 8.5 0 1 0 20 14.5z"/></svg></button>
 
-  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
-  <script src="app.js"></script>
+  <main id="panel">
+    <button id="grip" type="button" aria-label="Expand or shrink this panel"></button>
+    <header class="brand"><img src="icon.svg" alt="" width="30" height="30"><b>Pune Live Bus</b><span id="live" class="live-count"></span></header>
+    <nav class="tabs" aria-label="Sections">
+      <button type="button" data-tab="home" aria-current="page">Buses</button>
+      <button type="button" data-tab="plan">Plan a trip</button>
+    </nav>
+    <div id="view"></div>
+    <footer id="status" role="status">Connecting…</footer>
+  </main>
+
+  <script defer crossorigin src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <script defer crossorigin src="https://unpkg.com/maplibre-gl@5.24.2/dist/maplibre-gl.js"></script>
+  <script defer crossorigin src="https://unpkg.com/@maplibre/maplibre-gl-leaflet@0.1.4/leaflet-maplibre-gl.js"></script>
+  <script defer src="app.js"></script>
 </body>
 </html>
